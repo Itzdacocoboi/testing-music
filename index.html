@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Veezer — Music & Synced TTML Lyrics</title>
+  <script src="https://cdn.tailwindcss.com"><\/script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body { background: #000; color: #fff; font-family: 'Inter', sans-serif; overflow: hidden; margin: 0; }
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 9999px; }
+    .lyric-line { transition: transform 0.35s cubic-bezier(0.22,1,0.36,1), opacity 0.35s ease; transform-origin: left center; }
+    .lyric-line.past { opacity: 0.42; }
+    .lyric-line.future { opacity: 0.48; }
+    .lyric-line.active { opacity: 1; transform: scale(1.03); }
+    .lyric-word { display: inline-block; transition: color 0.12s ease, transform 0.18s ease; color: rgba(255,255,255,0.45); }
+    .lyric-line.active .lyric-word.spoken { color: #fff; }
+    .lyric-line.active .lyric-word.current { color: #fff; transform: translateY(-1.5px); text-shadow: 0 0 24px rgba(29,185,84,0.7); }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col bg-black text-white">
+  <div class="flex-1 flex gap-2 p-2 pb-0 overflow-hidden">
+    <aside class="w-64 bg-[#121212] rounded-xl p-4 hidden md:flex flex-col gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-full bg-[#1DB954] flex items-center justify-center font-black text-black">V</div>
+        <span class="font-extrabold text-lg">Veezer</span>
+        <span class="ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#1DB954]/20 text-[#1DB954]">TTML</span>
+      </div>
+      <input id="search-box" type="text" placeholder="Search YouTube Music..." onkeydown="if(event.key==='Enter') searchTracks(this.value)" class="w-full bg-[#242424] text-sm text-white px-3.5 py-2 rounded-full outline-none" />
+      <button onclick="openTtmlModal()" class="w-full py-2 rounded-full bg-[#1DB954]/15 text-[#1DB954] text-xs font-bold border border-[#1DB954]/30">TTML Lyrics Studio</button>
+      <div id="track-list-sidebar" class="flex-1 overflow-y-auto space-y-1 text-xs"></div>
+    </aside>
+
+    <main class="flex-1 bg-[#121212] rounded-xl p-6 overflow-y-auto flex flex-col gap-6">
+      <div class="flex items-center justify-between">
+        <h1 class="text-2xl font-black">Veezer Streaming + TTML</h1>
+        <button onclick="enterFullscreen()" class="px-4 py-2 rounded-full bg-[#1DB954] text-black text-xs font-extrabold">Fullscreen Player</button>
+      </div>
+      <div id="results-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </main>
+  </div>
+
+  <footer class="h-24 bg-black px-4 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-3 min-w-0 w-1/3">
+      <img id="bar-cover" src="" class="w-14 h-14 rounded bg-[#282828] object-cover" />
+      <div class="min-w-0">
+        <p id="bar-title" class="text-sm font-bold truncate">Select a track</p>
+        <p id="bar-artist" class="text-xs text-[#B3B3B3] truncate">Ready to stream</p>
+      </div>
+    </div>
+    <div class="flex flex-col items-center gap-1.5 w-1/3">
+      <button onclick="togglePlay()" id="play-btn" class="w-10 h-10 rounded-full bg-white text-black font-black">▶</button>
+      <input id="seek-bar" type="range" min="0" max="100" value="0" oninput="seekPercent(this.value)" class="w-full accent-[#1DB954]" />
+    </div>
+    <div class="flex items-center justify-end gap-3 w-1/3">
+      <button onclick="openTtmlModal()" class="text-xs font-bold text-[#1DB954]">TTML</button>
+      <button onclick="enterFullscreen()" class="text-xs font-bold bg-[#282828] px-3 py-1.5 rounded-full">Fullscreen</button>
+    </div>
+  </footer>
+
+  <!-- Fullscreen Player -->
+  <div id="fs-overlay" class="fixed inset-0 z-50 bg-[#090909] hidden flex-col justify-between p-8">
+    <div class="flex justify-between items-center">
+      <span class="text-xs font-bold uppercase tracking-widest text-[#1DB954]">Veezer Fullscreen TTML</span>
+      <button onclick="exitFullscreen()" class="px-4 py-1.5 rounded-full bg-white/10 text-xs font-bold">Exit Fullscreen</button>
+    </div>
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center overflow-hidden my-4">
+      <div class="lg:col-span-5 flex flex-col items-center">
+        <img id="fs-cover" src="" class="w-72 h-72 rounded-2xl object-cover shadow-2xl mb-4" />
+        <h2 id="fs-title" class="text-2xl font-black text-center">Track Title</h2>
+        <p id="fs-artist" class="text-sm text-white/60">Artist</p>
+      </div>
+      <div id="fs-lyrics" class="lg:col-span-7 h-full overflow-y-auto py-24 space-y-5 text-2xl sm:text-3xl font-extrabold"></div>
+    </div>
+    <div class="flex items-center justify-center gap-6">
+      <button onclick="togglePlay()" id="fs-play-btn" class="w-14 h-14 rounded-full bg-white text-black font-black text-lg">▶</button>
+    </div>
+  </div>
+
+  <!-- TTML Modal -->
+  <div id="ttml-modal" class="fixed inset-0 z-50 bg-black/80 hidden items-center justify-center p-4">
+    <div class="bg-[#181818] border border-white/15 rounded-2xl max-w-2xl w-full p-6 space-y-4">
+      <h3 class="text-lg font-extrabold">TTML XML Studio</h3>
+      <textarea id="ttml-input" rows="10" class="w-full bg-black text-xs font-mono p-3 rounded-xl border border-white/10" placeholder="Paste <tt> XML here..."></textarea>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeTtmlModal()" class="px-4 py-2 text-xs font-bold text-[#B3B3B3]">Close</button>
+        <button onclick="applyTtml()" class="px-5 py-2 rounded-full bg-[#1DB954] text-black text-xs font-extrabold">Apply TTML</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const audio = new Audio();
+    let parsedLines = [];
+    let currentTtml = `<?xml version="1.0" encoding="UTF-8"?><tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="00:00.50" end="00:05.00"><span begin="00:00.50" end="00:02.00">Streaming</span> <span begin="00:02.00" end="00:05.00">with TTML Sync</span></p></div></body></tt>`;
+
+    function parseTime(t) {
+      if (!t) return 0;
+      const p = t.split(':');
+      if (p.length === 3) return (+p[0])*3600 + (+p[1])*60 + parseFloat(p[2]);
+      if (p.length === 2) return (+p[0])*60 + parseFloat(p[1]);
+      return parseFloat(t) || 0;
+    }
+
+    function parseTTML(xml) {
+      const doc = new DOMParser().parseFromString(xml, 'application/xml');
+      return Array.from(doc.getElementsByTagName('p')).map(p => {
+        const begin = parseTime(p.getAttribute('begin'));
+        const end = parseTime(p.getAttribute('end')) || begin + 4;
+        const words = Array.from(p.getElementsByTagName('span')).map(s => ({
+          text: s.textContent,
+          begin: parseTime(s.getAttribute('begin')) || begin,
+          end: parseTime(s.getAttribute('end')) || end
+        }));
+        return { begin, end, text: p.textContent.trim(), words };
+      });
+    }
+
+    function renderLyrics() {
+      parsedLines = parseTTML(currentTtml);
+      const container = document.getElementById('fs-lyrics');
+      container.innerHTML = parsedLines.map((l, i) => `<div data-idx="${i}" onclick="audio.currentTime=${l.begin}" class="lyric-line future cursor-pointer">${l.words.length ? l.words.map(w => `<span data-b="${w.begin}" data-e="${w.end}" class="lyric-word mr-2">${w.text}</span>`).join('') : l.text}</div>`).join('');
+    }
+
+    audio.addEventListener('timeupdate', () => {
+      const t = audio.currentTime;
+      if (audio.duration) document.getElementById('seek-bar').value = (t / audio.duration) * 100;
+      document.querySelectorAll('#fs-lyrics .lyric-line').forEach((el, i) => {
+        const line = parsedLines[i];
+        if (!line) return;
+        el.classList.remove('past','active','future');
+        if (t >= line.begin && t <= line.end) {
+          el.classList.add('active');
+          el.querySelectorAll('.lyric-word').forEach(w => {
+            const b = +w.dataset.b, e = +w.dataset.e;
+            w.classList.toggle('spoken', t >= e);
+            w.classList.toggle('current', t >= b && t < e);
+          });
+        } else if (t > line.end) el.classList.add('past');
+        else el.classList.add('future');
+      });
+    });
+
+    async function searchTracks(q) {
+      const res = await fetch('/api/search?q=' + encodeURIComponent(q));
+      const data = await res.json();
+      const songs = data.songs || [];
+      document.getElementById('results-grid').innerHTML = songs.map(s => `
+        <div onclick="playStream('${s.videoId}', '${s.title.replace(/'/g,"")}', '${s.artist.replace(/'/g,"")}', '${s.cover || ''}')" class="bg-[#181818] hover:bg-[#282828] p-3 rounded-xl flex items-center gap-3 cursor-pointer">
+          <img src="${s.cover || ''}" class="w-12 h-12 rounded object-cover" />
+          <div class="min-w-0">
+            <p class="text-sm font-bold truncate">${s.title}</p>
+            <p class="text-xs text-[#B3B3B3] truncate">${s.artist}</p>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function playStream(videoId, title, artist, cover) {
+      document.getElementById('bar-title').textContent = title;
+      document.getElementById('bar-artist').textContent = artist;
+      document.getElementById('bar-cover').src = cover;
+      document.getElementById('fs-title').textContent = title;
+      document.getElementById('fs-artist').textContent = artist;
+      document.getElementById('fs-cover').src = cover;
+      audio.src = '/api/stream/' + encodeURIComponent(videoId);
+      audio.play();
+      document.getElementById('play-btn').textContent = '❚❚';
+      document.getElementById('fs-play-btn').textContent = '❚❚';
+      try {
+        const lRes = await fetch(`/api/lyrics/${encodeURIComponent(videoId)}?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}`);
+        const lData = await lRes.json();
+        if (lData.lines && lData.lines.length) {
+          const xmlLines = lData.lines.map((ln, i) => {
+            const b = (ln.startTimeMs / 1000).toFixed(2);
+            const next = lData.lines[i+1] ? (lData.lines[i+1].startTimeMs / 1000).toFixed(2) : ((ln.startTimeMs / 1000) + 4).toFixed(2);
+            return `<p begin="${b}s" end="${next}s">${ln.text.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</p>`;
+          }).join('\n');
+          currentTtml = `<?xml version="1.0" encoding="UTF-8"?><tt xmlns="http://www.w3.org/ns/ttml"><body><div>${xmlLines}</div></body></tt>`;
+          renderLyrics();
+        }
+      } catch {}
+    }
+
+    function togglePlay() {
+      if (audio.paused) { audio.play(); document.getElementById('play-btn').textContent = '❚❚'; document.getElementById('fs-play-btn').textContent = '❚❚'; }
+      else { audio.pause(); document.getElementById('play-btn').textContent = '▶'; document.getElementById('fs-play-btn').textContent = '▶'; }
+    }
+    function seekPercent(v) { if (audio.duration) audio.currentTime = (v / 100) * audio.duration; }
+    function enterFullscreen() { document.getElementById('fs-overlay').classList.remove('hidden'); document.getElementById('fs-overlay').classList.add('flex'); renderLyrics(); }
+    function exitFullscreen() { document.getElementById('fs-overlay').classList.add('hidden'); document.getElementById('fs-overlay').classList.remove('flex'); }
+    function openTtmlModal() { document.getElementById('ttml-input').value = currentTtml; document.getElementById('ttml-modal').classList.remove('hidden'); document.getElementById('ttml-modal').classList.add('flex'); }
+    function closeTtmlModal() { document.getElementById('ttml-modal').classList.add('hidden'); }
+    function applyTtml() { currentTtml = document.getElementById('ttml-input').value; renderLyrics(); closeTtmlModal(); }
+
+    renderLyrics();
+    searchTracks('Top Hits');
+  <\/script>
+</body>
+</html>
